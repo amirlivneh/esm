@@ -1,9 +1,100 @@
+import io
+from collections.abc import Callable
+
 import biotite.structure as bs
 import numpy as np
 import pytest
 
 from esm.utils import residue_constants
 from esm.utils.structure.protein_chain import ProteinChain
+from esm.utils.structure.protein_complex import ProteinComplex
+
+SELENOMETHIONINE_CIF = """\
+data_TEST
+_entity.id 1
+_entity.type polymer
+_entity_poly.entity_id 1
+_entity_poly.pdbx_strand_id A
+_entity_poly.pdbx_seq_one_letter_code_can AMG
+_pdbx_struct_assembly_gen.assembly_id 1
+_pdbx_struct_assembly_gen.oper_expression 1
+_pdbx_struct_assembly_gen.asym_id_list A
+_pdbx_struct_oper_list.id 1
+_pdbx_struct_oper_list.matrix[1][1] 1
+_pdbx_struct_oper_list.matrix[1][2] 0
+_pdbx_struct_oper_list.matrix[1][3] 0
+_pdbx_struct_oper_list.matrix[2][1] 0
+_pdbx_struct_oper_list.matrix[2][2] 1
+_pdbx_struct_oper_list.matrix[2][3] 0
+_pdbx_struct_oper_list.matrix[3][1] 0
+_pdbx_struct_oper_list.matrix[3][2] 0
+_pdbx_struct_oper_list.matrix[3][3] 1
+_pdbx_struct_oper_list.vector[1] 0
+_pdbx_struct_oper_list.vector[2] 0
+_pdbx_struct_oper_list.vector[3] 0
+loop_
+_pdbx_poly_seq_scheme.asym_id
+_pdbx_poly_seq_scheme.seq_id
+_pdbx_poly_seq_scheme.auth_seq_num
+_pdbx_poly_seq_scheme.pdb_strand_id
+A 1 1 A
+A 2 2 A
+A 3 3 A
+loop_
+_atom_site.group_PDB
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.label_atom_id
+_atom_site.label_alt_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_entity_id
+_atom_site.label_seq_id
+_atom_site.pdbx_PDB_ins_code
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.occupancy
+_atom_site.B_iso_or_equiv
+_atom_site.auth_seq_id
+_atom_site.auth_asym_id
+_atom_site.pdbx_PDB_model_num
+ATOM   1 C  CA . ALA A 1 1 ? 0.0 0.0 0.0 1.0 20.0 1 A 1
+HETATM 2 C  CA . MSE A 1 2 ? 3.8 0.0 0.0 1.0 20.0 2 A 1
+HETATM 3 SE SE . MSE A 1 2 ? 5.0 2.0 0.0 1.0 20.0 2 A 1
+ATOM   4 C  CA . GLY A 1 3 ? 7.6 0.0 0.0 1.0 20.0 3 A 1
+#
+"""
+SELENOMETHIONINE_PDB = """\
+ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 20.00           C
+HETATM    2  CA  MSE A   2       3.800   0.000   0.000  1.00 20.00           C
+HETATM    3 SE   MSE A   2       5.000   2.000   0.000  1.00 20.00          SE
+ATOM      4  CA  GLY A   3       7.600   0.000   0.000  1.00 20.00           C
+END
+"""
+
+
+@pytest.mark.parametrize(
+    "read, text",
+    [
+        (ProteinChain.from_mmcif, SELENOMETHIONINE_CIF),
+        (
+            lambda file: next(iter(ProteinChain.chain_iterable_from_mmcif(file))),
+            SELENOMETHIONINE_CIF,
+        ),
+        (ProteinComplex.from_mmcif, SELENOMETHIONINE_CIF),
+        (ProteinChain.from_pdb, SELENOMETHIONINE_PDB),
+        (ProteinComplex.from_pdb, SELENOMETHIONINE_PDB),
+    ],
+)
+def test_readers_keep_selenomethionine(
+    read: Callable[[io.StringIO], ProteinChain | ProteinComplex], text: str
+) -> None:
+    protein = read(io.StringIO(text))
+    assert protein.sequence == "AMG"
+    ca, sd = (residue_constants.atom_order[name] for name in ("CA", "SD"))
+    np.testing.assert_allclose(protein.atom37_positions[:, ca, 0], [0, 3.8, 7.6])
+    np.testing.assert_allclose(protein.atom37_positions[1, sd], [5, 2, 0])
 
 
 @pytest.fixture

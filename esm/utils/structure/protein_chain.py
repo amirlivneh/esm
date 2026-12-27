@@ -66,6 +66,11 @@ def _num_non_null_residues(seqres_to_structure_chain: Mapping[int, Residue]) -> 
     )
 
 
+def polymer_mask(atom_array: bs.AtomArray) -> np.ndarray:
+    """Select non-HETATM atoms, plus selenomethionine (MSE), which files list as HETATM."""
+    return ~atom_array.hetero | (atom_array.res_name == "MSE")
+
+
 def infer_CB(C, N, Ca, L: float = 1.522, A: float = 1.927, D: float = -2.143):
     """
     Inspired by a util in trDesign:
@@ -115,7 +120,7 @@ def chain_to_ndarray(
         res = chain[
             (chain.res_id == res_at_position.residue_number)
             & (chain.ins_code == res_at_position.insertion_code)
-            & (chain.hetero == res_at_position.hetflag)
+            & ((chain.hetero == res_at_position.hetflag) | (chain.res_name == "MSE"))
         ]
         assert isinstance(res, bs.AtomArray)
 
@@ -829,7 +834,7 @@ class ProteinChain:
         else:
             mmcif = MmcifWrapper.read(path, id)
         for chain in bs.chain_iter(mmcif.structure):
-            chain = chain[bs.filter_amino_acids(chain) & ~chain.hetero]
+            chain = chain[bs.filter_amino_acids(chain) & polymer_mask(chain)]
             if len(chain) == 0:
                 continue
             chain_id = chain.chain_id[0]
@@ -1107,14 +1112,15 @@ class ProteinChain:
             chain_id = atom_array.chain_id[0]
         atom_array = atom_array[
             bs.filter_amino_acids(atom_array)
-            & ~atom_array.hetero
+            & polymer_mask(atom_array)
             & (atom_array.chain_id == chain_id)
         ]
 
         entity_id = 1  # Not supplied in PDBfiles
 
+        restype_3to1 = {**residue_constants.restype_3to1, "MSE": "M"}
         sequence = "".join(
-            residue_constants.restype_3to1.get(monomer[0].res_name, "X")
+            restype_3to1.get(monomer[0].res_name, "X")
             for monomer in bs.residue_iter(atom_array)
         )
         num_res = len(sequence)

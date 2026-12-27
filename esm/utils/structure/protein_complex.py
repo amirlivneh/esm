@@ -44,6 +44,7 @@ from esm.utils.structure.protein_chain import (
     chain_to_ndarray,
     index_by_atom_name,
     infer_CB,
+    polymer_mask,
 )
 from esm.utils.types import PathOrBuffer
 
@@ -352,7 +353,7 @@ class ProteinComplex:
 
         chains = []
         for chain in bs.chain_iter(atom_array):
-            chain = chain[~chain.hetero]
+            chain = chain[polymer_mask(chain)]
             if len(chain) == 0:
                 continue
             chains.append(ProteinChain.from_atomarray(chain, id, is_predicted))
@@ -1172,7 +1173,7 @@ def get_assembly_fast(
     # TODO(@zeming) This line will remove all non-protein structural elements,
     # we should remove this when we want to parse these too.
     structure: bs.AtomArray = structure[
-        bs.filter_amino_acids(structure) & ~structure.hetero
+        bs.filter_amino_acids(structure) & polymer_mask(structure)
     ]
     if len(structure) == 0:
         raise NoProteinError
